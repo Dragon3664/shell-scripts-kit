@@ -1,0 +1,243 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+import random
+import select
+import shutil
+import sys
+import termios
+import time
+import tty
+
+# Códigos ANSI de controle de tela
+ENTRAR_TELA_ALT = "\033[?1049h"
+SAIR_TELA_ALT = "\033[?1049l"
+ESCONDER_CURSOR = "\033[?25l"
+MOSTRAR_CURSOR = "\033[?25h"
+LIMPAR_TELA = "\033[2J"
+RESET_COR = "\033[0m"
+FUNDO_FIXO = "\033[48;5;232m"
+
+# Paletas 3D usando ANSI 256 cores: [Ponta, Corpo Claro, Meio, Fim Escuro]
+MODOS = {
+    "1": {
+        "nome": "Matrix Clássico",
+        "chars": "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@#$%&*+=-<>?",
+        "camadas": {
+            0: ["\033[38;5;28m", "\033[38;5;22m", "\033[38;5;236m", "\033[38;5;234m"],
+            1: ["\033[38;5;82m", "\033[38;5;34m", "\033[38;5;28m", "\033[38;5;22m"],
+            2: ["\033[1;38;5;231m", "\033[1;38;5;120m", "\033[38;5;46m", "\033[38;5;34m"],
+        },
+    },
+    "2": {
+        "nome": "Binário (0 e 1)",
+        "chars": "01",
+        "camadas": {
+            0: ["\033[38;5;28m", "\033[38;5;22m", "\033[38;5;236m", "\033[38;5;234m"],
+            1: ["\033[38;5;82m", "\033[38;5;34m", "\033[38;5;28m", "\033[38;5;22m"],
+            2: ["\033[1;38;5;231m", "\033[1;38;5;120m", "\033[38;5;46m", "\033[38;5;34m"],
+        },
+    },
+    "3": {
+        "nome": "Cyber Azul",
+        "chars": "0123456789ABCDEF<>/{}[]",
+        "camadas": {
+            0: ["\033[38;5;24m", "\033[38;5;18m", "\033[38;5;236m", "\033[38;5;234m"],
+            1: ["\033[38;5;39m", "\033[38;5;27m", "\033[38;5;20m", "\033[38;5;18m"],
+            2: ["\033[1;38;5;231m", "\033[1;38;5;87m", "\033[38;5;45m", "\033[38;5;27m"],
+        },
+    },
+    "4": {
+        "nome": "Japonês (Katakana)",
+        "chars": "ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ0123456789",
+        "camadas": {
+            0: ["\033[38;5;28m", "\033[38;5;22m", "\033[38;5;236m", "\033[38;5;234m"],
+            1: ["\033[38;5;82m", "\033[38;5;34m", "\033[38;5;28m", "\033[38;5;22m"],
+            2: ["\033[1;38;5;231m", "\033[1;38;5;120m", "\033[38;5;46m", "\033[38;5;34m"],
+        },
+    },
+    "5": {
+        "nome": "Alerta Vermelho",
+        "chars": "01!@#$%&*?<>",
+        "camadas": {
+            0: ["\033[38;5;88m", "\033[38;5;52m", "\033[38;5;236m", "\033[38;5;234m"],
+            1: ["\033[38;5;196m", "\033[38;5;160m", "\033[38;5;124m", "\033[38;5;52m"],
+            2: ["\033[1;38;5;231m", "\033[1;38;5;203m", "\033[1;38;5;196m", "\033[38;5;124m"],
+        },
+    },
+}
+
+
+def ler_tecla():
+    if select.select([sys.stdin], [], [], 0)[0]:
+        return sys.stdin.read(1)
+    return None
+
+
+def criar_gota(linhas, densidade=0.35, inicio_aleatorio=True):
+    camada = random.choices([0, 1, 2], weights=[55, 30, 15])[0]
+
+    if camada == 0:
+        velocidade = random.randint(4, 6)
+        cauda = random.randint(4, 7)
+    elif camada == 1:
+        velocidade = random.randint(2, 3)
+        cauda = random.randint(8, 13)
+    else:
+        velocidade = 1
+        cauda = random.randint(14, 22)
+
+    ativa = random.random() < densidade
+    y_inicial = (
+        random.randint(-linhas, 0)
+        if (ativa and inicio_aleatorio)
+        else random.randint(-linhas * 3, -linhas)
+    )
+
+    return {
+        "y": y_inicial,
+        "camada": camada,
+        "velocidade": velocidade,
+        "cauda": cauda,
+        "rastro": {},
+    }
+
+
+def iniciar_matrix_3d():
+    modo_atual = "1"
+    densidade = 0.35
+    pausado = False
+
+    colunas, linhas = shutil.get_terminal_size()
+    gotas = [
+        criar_gota(linhas, densidade, inicio_aleatorio=True)
+        for _ in range(colunas * 2)
+    ]
+
+    frame = 0
+    aviso_texto = ""
+    aviso_expira = 0
+
+    def mostrar_aviso(texto):
+        nonlocal aviso_texto, aviso_expira
+        aviso_texto = f" [ {texto} ] "
+        aviso_expira = time.time() + 2.0
+
+    mostrar_aviso(f"Modo: {MODOS[modo_atual]['nome']} | Teclas: 1-5, +/-, Espaço, Q")
+
+    while True:
+        tecla = ler_tecla()
+        if tecla:
+            if tecla.lower() == "q":
+                break
+            elif tecla in MODOS:
+                modo_atual = tecla
+                sys.stdout.write(LIMPAR_TELA)
+                for g in gotas:
+                    g["rastro"].clear()
+                mostrar_aviso(f"Modo: {MODOS[modo_atual]['nome']}")
+            elif tecla in ("+", "="):
+                densidade = min(0.95, round(densidade + 0.1, 2))
+                mostrar_aviso(f"Frequência: {int(densidade * 100)}%")
+            elif tecla in ("-", "_"):
+                densidade = max(0.10, round(densidade - 0.1, 2))
+                mostrar_aviso(f"Frequência: {int(densidade * 100)}%")
+            elif tecla == " ":
+                pausado = not pausado
+                mostrar_aviso("PAUSADO" if pausado else "RETOMADO")
+
+        novas_colunas, novas_linhas = shutil.get_terminal_size()
+        if (novas_colunas, novas_linhas) != (colunas, linhas):
+            colunas, linhas = novas_colunas, novas_linhas
+            sys.stdout.write(LIMPAR_TELA)
+            gotas = [
+                criar_gota(linhas, densidade, inicio_aleatorio=True)
+                for _ in range(colunas * 2)
+            ]
+
+        if pausado:
+            time.sleep(0.05)
+            continue
+
+        config = MODOS[modo_atual]
+        caracteres = config["chars"]
+        paleta_camadas = config["camadas"]
+
+        tela = {}
+
+        for idx, gota in enumerate(gotas):
+            x = idx % colunas
+
+            if frame % gota["velocidade"] == 0:
+                gota["y"] += 1
+                y = gota["y"]
+                cauda = gota["cauda"]
+
+                if 1 <= y <= linhas:
+                    gota["rastro"][y] = random.choice(caracteres)
+
+                y_fim = y - cauda
+                if y_fim in gota["rastro"]:
+                    del gota["rastro"][y_fim]
+                if 1 <= y_fim <= linhas:
+                    tela[(y_fim, x)] = (-1, f"{FUNDO_FIXO} ")
+
+                if y - cauda > linhas:
+                    gotas[idx] = criar_gota(linhas, densidade, inicio_aleatorio=False)
+                    continue
+
+            y_ponta = gota["y"]
+            cauda = gota["cauda"]
+            camada = gota["camada"]
+            cores = paleta_camadas[camada]
+
+            for pos_y, char in list(gota["rastro"].items()):
+                if not (1 <= pos_y <= linhas):
+                    continue
+
+                if random.random() < 0.08:
+                    char = random.choice(caracteres)
+                    gota["rastro"][pos_y] = char
+
+                distancia = y_ponta - pos_y
+                if distancia == 0:
+                    cor = cores[0]
+                elif distancia <= cauda * 0.35:
+                    cor = cores[1]
+                elif distancia <= cauda * 0.70:
+                    cor = cores[2]
+                else:
+                    cor = cores[3]
+
+                atual = tela.get((pos_y, x))
+                if atual is None or camada >= atual[0]:
+                    tela[(pos_y, x)] = (camada, f"{cor}{FUNDO_FIXO}{char}")
+
+        buffer = [f"\033[{y};{x + 1}H{texto}" for (y, x), (_, texto) in tela.items()]
+
+        if time.time() < aviso_expira and len(aviso_texto) < colunas:
+            pos_aviso = colunas - len(aviso_texto)
+            buffer.append(f"\033[1;{pos_aviso}H\033[1;37;40m{aviso_texto}{RESET_COR}")
+
+        sys.stdout.write("".join(buffer))
+        sys.stdout.flush()
+
+        frame += 1
+        time.sleep(0.035)
+
+
+if __name__ == "__main__":
+    fd = sys.stdin.fileno()
+    config_terminal_original = termios.tcgetattr(fd)
+
+    try:
+        tty.setcbreak(fd)
+        sys.stdout.write(ENTRAR_TELA_ALT + ESCONDER_CURSOR + FUNDO_FIXO + LIMPAR_TELA)
+        sys.stdout.flush()
+        iniciar_matrix_3d()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, config_terminal_original)
+        sys.stdout.write(RESET_COR + MOSTRAR_CURSOR + SAIR_TELA_ALT)
+        sys.stdout.flush()

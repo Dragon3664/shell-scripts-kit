@@ -1,0 +1,43 @@
+#!/bin/bash
+
+# --- AUTOMAÇÃO AUTOMÁTICA DE DOWNLOADS ---
+(
+    PASTA_DESTINO="$HOME/arquivos de downloads"
+    PASTA_ORIGEM="$HOME/Downloads"
+    
+    mkdir -p "$PASTA_DESTINO"
+    shopt -s nullglob
+    
+    for item in "$PASTA_ORIGEM"/*; do
+        nome_item=$(basename "$item")
+        
+        # TRAVA 1: Proteção contra arquivos/pastas ocultas
+        [[ "$nome_item" == .* ]] && continue
+        
+        # TRAVA 2: Evita o loop infinito (não tenta mover a pasta de destino caso ela esteja aqui)
+        [ "$nome_item" = "arquivos de downloads" ] && continue
+        
+        # SE FOR UMA PASTA MANUALLY CRIADA: Move para uma categoria chamada "tipo .pasta"
+        if [ -d "$item" ]; then
+            PASTA_TIPO="$PASTA_DESTINO/tipo pasta"
+            mkdir -p "$PASTA_TIPO"
+            mv "$item" "$PASTA_TIPO/"
+            continue
+        fi
+        
+        # SE FOR UM ARQUIVO
+        if [[ "$nome_item" == *.*.* ]]; then
+            extensao=$(echo "$nome_item" | awk -F. '{print $(NF-1)"."$NF}')
+        else
+            extensao="${nome_item##*.}"
+        fi
+        [ "$nome_item" = "$extensao" ] && extensao="sem_extensao"
+        
+        PASTA_TIPO="$PASTA_DESTINO/tipo .$extensao"
+        mkdir -p "$PASTA_TIPO"
+        mv "$item" "$PASTA_TIPO/"
+    done
+    
+    shopt -u nullglob
+) &
+

@@ -1,0 +1,21 @@
+#!/bin/bash
+
+# Verifica se o ficheiro foi passado e se existe
+if [ -z "$1" ]; then
+  echo -e "\e[31mUso: verificar <nome_do_ficheiro>\e[0m"
+  exit 1
+fi
+
+if [ ! -f "$1" ]; then
+  echo -e "\e[31m❌ O arquivo/pasta '$1' não existe.\e[0m"
+  exit 1
+fi
+
+echo -e "\e[32m Tipo real do arquivo/pasta:\e[0m"
+file "$1"
+
+echo ""
+echo -e "\e[32m Primeiras 10 linhas do conteúdo:\e[0m"
+echo -e "\e[33m< =========================================== >\e[0m"
+head -n 10 "$1"
+echo -e "\e[33m< =========================================== >\e[0m"
