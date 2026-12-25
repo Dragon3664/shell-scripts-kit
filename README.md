@@ -8,3 +8,5 @@ de vez em quando irei colocar scripts úteis e exemplares nessa pasta pra que qu
 - os scripts foram feito no linux mint xfce, se quiser que rode em seu linux precisará editar
 
 - os scripts em python também foram feito no linux mint, não testei em windows e nem outro lugar ainda, e **talvez** tenha cores ANSII pro terminal do linux
+
+se você usa tipo arch linux, sinto muito, mas **talvez alguns** scripts não funcione
